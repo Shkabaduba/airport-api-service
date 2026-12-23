@@ -1,5 +1,8 @@
 from datetime import datetime
 
+from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.types import OpenApiTypes
+
 from django.db.models import Count, F
 from rest_framework import mixins, status
 from rest_framework.decorators import action
@@ -207,6 +210,30 @@ class FlightViewSet(ModelViewSet):
                 route__destination__name__icontains=destination
             )
         return queryset
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "route",
+                type=OpenApiTypes.INT,
+                description="Filter by route id (ex. ?route=1)",
+            ),
+            OpenApiParameter(
+                "departure_date",
+                type=OpenApiTypes.DATE,
+            ),
+            OpenApiParameter(
+                "source",
+                type=OpenApiTypes.STR,
+            ),
+            OpenApiParameter(
+                "destination",
+                type=OpenApiTypes.STR,
+            )
+        ]
+    )
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
 
 
 class OrderPagination(PageNumberPagination):
