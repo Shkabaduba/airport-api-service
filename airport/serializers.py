@@ -130,7 +130,10 @@ class FlightListSerializer(FlightSerializer):
         source="airplane.capacity",
         read_only=True
     )
-    tickets_available = serializers.IntegerField(read_only=True)
+    tickets_available = serializers.IntegerField(
+        read_only=True,
+        default=None
+    )
     crew = serializers.SlugRelatedField(
         many=True,
         read_only=True,
