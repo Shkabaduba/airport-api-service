@@ -70,7 +70,15 @@ class RouteDetailSerializer(RouteSerializer):
 class AirplaneSerializer(serializers.ModelSerializer):
     class Meta:
         model = Airplane
-        fields = ("id", "name", "rows", "seats_in_row", "airplane_type", "capacity", "image")
+        fields = (
+            "id",
+            "name",
+            "rows",
+            "seats_in_row",
+            "airplane_type",
+            "capacity",
+            "image"
+        )
         read_only_fields = ("id", "image")
 
 
@@ -95,20 +103,39 @@ class AirplaneImageSerializer(serializers.ModelSerializer):
 class FlightSerializer(serializers.ModelSerializer):
     class Meta:
         model = Flight
-        fields = ("id", "route", "airplane", "departure_time", "arrival_time", "crew")
+        fields = (
+            "id",
+            "route",
+            "airplane",
+            "departure_time",
+            "arrival_time",
+            "crew"
+        )
 
     def validate(self, data):
         if data.arrival_time["route"] <= data.departure_time["airplane"]:
-            raise serializers.ValidationError("Arrival time must be greater than departure time")
+            raise serializers.ValidationError(
+                "Arrival time must be greater than departure time"
+            )
         return data
 
 
 class FlightListSerializer(FlightSerializer):
     route = serializers.StringRelatedField(read_only=True)
-    airplane_name = serializers.CharField(source="airplane.name", read_only=True)
-    airplane_capacity = serializers.IntegerField(source="airplane.capacity", read_only=True)
+    airplane_name = serializers.CharField(
+        source="airplane.name",
+        read_only=True
+    )
+    airplane_capacity = serializers.IntegerField(
+        source="airplane.capacity",
+        read_only=True
+    )
     tickets_available = serializers.IntegerField(read_only=True)
-    crew = serializers.SlugRelatedField(many=True, read_only=True, slug_field="full_name")
+    crew = serializers.SlugRelatedField(
+        many=True,
+        read_only=True,
+        slug_field="full_name"
+    )
 
     class Meta:
         model = Flight
@@ -134,11 +161,23 @@ class FlightDetailSerializer(FlightSerializer):
     route = RouteDetailSerializer(many=False, read_only=True)
     airplane = AirplaneDetailSerializer(many=False, read_only=True)
     crew = CrewSerializer(many=True, read_only=True)
-    taken_places = TicketSeatsSerializer(source="tickets", many=True, read_only=True)
+    taken_places = TicketSeatsSerializer(
+        source="tickets",
+        many=True,
+        read_only=True
+    )
 
     class Meta:
         model = Flight
-        fields = ("id", "route", "airplane", "departure_time", "arrival_time", "crew", "taken_places")
+        fields = (
+            "id",
+            "route",
+            "airplane",
+            "departure_time",
+            "arrival_time",
+            "crew",
+            "taken_places"
+        )
 
 
 class TicketSerializer(serializers.ModelSerializer):
@@ -148,7 +187,12 @@ class TicketSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         data = super().validate(data)
-        Ticket.validate_ticket(data["row"], data["seat"], data["flight"].airplane, serializers.ValidationError)
+        Ticket.validate_ticket(
+            data["row"],
+            data["seat"],
+            data["flight"].airplane,
+            serializers.ValidationError
+        )
         return data
 
 
