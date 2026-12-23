@@ -113,7 +113,7 @@ class FlightSerializer(serializers.ModelSerializer):
         )
 
     def validate(self, data):
-        if data.arrival_time["route"] <= data.departure_time["airplane"]:
+        if data["arrival_time"] <= data["departure_time"]:
             raise serializers.ValidationError(
                 "Arrival time must be greater than departure time"
             )
