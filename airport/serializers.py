@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from rest_framework.relations import SlugRelatedField
-from django.db import transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction, IntegrityError
 
 from airport.models import (
     Airport,
@@ -34,9 +35,17 @@ class RouteSerializer(serializers.ModelSerializer):
         fields = ("id", "source", "destination", "distance")
 
     def validate(self, data):
-        if data["source"] == data["destination"]:
+        source = data.get(
+            "source",
+            getattr(self.instance, "source", None),
+        )
+        destination = data.get(
+            "destination",
+            getattr(self.instance, "destination", None),
+        )
+        if source and destination and source == destination:
             raise serializers.ValidationError(
-                "Source and destination cannot be the same"
+                "Source and destination cannot be the same."
             )
         return data
 
@@ -113,9 +122,17 @@ class FlightSerializer(serializers.ModelSerializer):
         )
 
     def validate(self, data):
-        if data["arrival_time"] <= data["departure_time"]:
+        departure_time = data.get(
+            "departure_time",
+            getattr(self.instance, "departure_time", None),
+        )
+        arrival_time = data.get(
+            "arrival_time",
+            getattr(self.instance, "arrival_time", None),
+        )
+        if departure_time and arrival_time and arrival_time <= departure_time:
             raise serializers.ValidationError(
-                "Arrival time must be greater than departure time"
+                "Arrival time must be greater than departure time."
             )
         return data
 
@@ -132,7 +149,6 @@ class FlightListSerializer(FlightSerializer):
     )
     tickets_available = serializers.IntegerField(
         read_only=True,
-        default=None
     )
     crew = serializers.SlugRelatedField(
         many=True,
@@ -148,6 +164,20 @@ class FlightListSerializer(FlightSerializer):
             "airplane_name",
             "airplane_capacity",
             "tickets_available",
+            "departure_time",
+            "arrival_time",
+            "crew",
+        )
+
+
+class FlightOrderSerializer(FlightListSerializer):
+    class Meta:
+        model = Flight
+        fields = (
+            "id",
+            "route",
+            "airplane_name",
+            "airplane_capacity",
             "departure_time",
             "arrival_time",
             "crew",
@@ -200,7 +230,7 @@ class TicketSerializer(serializers.ModelSerializer):
 
 
 class TicketListSerializer(TicketSerializer):
-    flight = FlightListSerializer(many=False, read_only=True)
+    flight = FlightOrderSerializer(many=False, read_only=True)
 
 
 class OrderSerializer(serializers.ModelSerializer):
@@ -211,12 +241,29 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = ("id", "tickets", "created_at")
 
     def create(self, validated_data):
-        with transaction.atomic():
-            tickets_data = validated_data.pop("tickets")
-            order = Order.objects.create(**validated_data)
-            for ticket in tickets_data:
-                Ticket.objects.create(order=order, **ticket)
+        try:
+            with transaction.atomic():
+                tickets_data = validated_data.pop("tickets")
+                order = Order.objects.create(**validated_data)
+                for ticket in tickets_data:
+                    Ticket.objects.create(order=order, **ticket)
+        except (IntegrityError, DjangoValidationError):
+            raise serializers.ValidationError(
+                {"tickets": "One or more seats are already taken."}
+            )
         return order
+
+    def validate(self, data):
+        tickets = data.get("tickets", [])
+        seen = set()
+        for ticket in tickets:
+            seat_key = (ticket["flight"].id, ticket["row"], ticket["seat"])
+            if seat_key in seen:
+                raise serializers.ValidationError(
+                    {"tickets": "Duplicate seat in the same order."}
+                )
+            seen.add(seat_key)
+        return data
 
 
 class OrderListSerializer(OrderSerializer):

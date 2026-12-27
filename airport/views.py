@@ -4,6 +4,7 @@ from drf_spectacular.utils import extend_schema, OpenApiParameter
 from drf_spectacular.types import OpenApiTypes
 
 from django.db.models import Count, F
+from django.db.models.deletion import ProtectedError
 from rest_framework import mixins, status
 from rest_framework.decorators import action
 
@@ -11,6 +12,7 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from rest_framework.response import Response
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.exceptions import ValidationError
 
 from airport.models import (
     Airport,
@@ -51,7 +53,7 @@ class AirportViewSet(
     permission_classes = (IsAdminOrAuthenticatedReadOnly,)
 
     def get_queryset(self):
-        queryset = self.queryset
+        queryset = self.queryset.all()
         name = self.request.query_params.get("name")
         closest_big_city = self.request.query_params.get("closest_big_city")
 
@@ -95,7 +97,7 @@ class RouteViewSet(
     permission_classes = (IsAdminOrAuthenticatedReadOnly,)
 
     def get_queryset(self):
-        queryset = self.queryset
+        queryset = self.queryset.all()
         source = self.request.query_params.get("source")
         destination = self.request.query_params.get("destination")
 
@@ -126,7 +128,7 @@ class AirplaneViewSet(
     permission_classes = (IsAdminOrAuthenticatedReadOnly,)
 
     def get_queryset(self):
-        queryset = self.queryset
+        queryset = self.queryset.all()
         name = self.request.query_params.get("name")
         airplane_type = self.request.query_params.get("airplane_type")
 
@@ -192,16 +194,30 @@ class FlightViewSet(ModelViewSet):
         return FlightSerializer
 
     def get_queryset(self):
-        queryset = self.queryset
+        queryset = self.queryset.all()
         route = self.request.query_params.get("route")
         departure_date = self.request.query_params.get("departure_date")
         source = self.request.query_params.get("source")
         destination = self.request.query_params.get("destination")
 
         if route:
-            queryset = queryset.filter(route_id=int(route))
+            try:
+                queryset = queryset.filter(route_id=int(route))
+            except ValueError:
+                raise ValidationError(
+                    {"route": "Route ID must be an integer."}
+                )
         if departure_date:
-            date = datetime.strptime(departure_date, "%Y-%m-%d").date()
+            try:
+                date = datetime.strptime(departure_date, "%Y-%m-%d").date()
+            except ValueError:
+                raise ValidationError(
+                    {
+                        "departure_date":
+                            "Invalid date format."
+                            " Use YYYY-MM-DD format."
+                    }
+                )
             queryset = queryset.filter(departure_time__date=date)
         if source:
             queryset = queryset.filter(route__source__name__icontains=source)
@@ -235,6 +251,15 @@ class FlightViewSet(ModelViewSet):
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
 
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "Cannot delete flight with existing tickets."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
 
 class OrderPagination(PageNumberPagination):
     page_size = 10
@@ -249,7 +274,8 @@ class OrderViewSet(
     queryset = Order.objects.prefetch_related(
         "tickets__flight__route__source",
         "tickets__flight__route__destination",
-        "tickets__flight__airplane"
+        "tickets__flight__airplane",
+        "tickets__flight__crew"
     )
     serializer_class = OrderSerializer
     pagination_class = OrderPagination

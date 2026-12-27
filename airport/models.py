@@ -5,6 +5,7 @@ from django.db import models
 from django.core.exceptions import ValidationError
 from django.utils.text import slugify
 from django.conf import settings
+from django.core.validators import MinValueValidator
 
 
 class Airport(models.Model):
@@ -45,7 +46,7 @@ class Route(models.Model):
         on_delete=models.CASCADE,
         related_name="arrivals",
     )
-    distance = models.IntegerField()
+    distance = models.PositiveIntegerField(validators=[MinValueValidator(1)])
 
     def clean(self):
         if self.source == self.destination:
@@ -67,11 +68,13 @@ def airplane_image_file_path(instance, filename) -> str:
 
 class Airplane(models.Model):
     name = models.CharField(max_length=100)
-    rows = models.IntegerField()
-    seats_in_row = models.IntegerField()
+    rows = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    seats_in_row = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)]
+    )
     airplane_type = models.ForeignKey(
         AirplaneType,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="airplanes",
     )
     image = models.ImageField(
@@ -91,12 +94,12 @@ class Airplane(models.Model):
 class Flight(models.Model):
     route = models.ForeignKey(
         Route,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="flights",
     )
     airplane = models.ForeignKey(
         Airplane,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="flights",
     )
     departure_time = models.DateTimeField()
@@ -139,7 +142,7 @@ class Ticket(models.Model):
     seat = models.IntegerField()
     flight = models.ForeignKey(
         Flight,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="tickets",
     )
     order = models.ForeignKey(
