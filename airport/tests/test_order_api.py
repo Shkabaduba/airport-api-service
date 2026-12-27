@@ -62,3 +62,25 @@ class OrderApiTest(APITestCase):
         }
         response = self.client.post(ORDER_URL, payload, format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_duplicate_seat_in_same_order(self):
+        payload = {
+            "tickets": [
+                {"row": 1, "seat": 1, "flight": self.flight.id},
+                {"row": 1, "seat": 1, "flight": self.flight.id},
+            ]
+        }
+        response = self.client.post(ORDER_URL, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_already_taken_seat(self):
+        payload = {
+            "tickets": [
+                {"row": 2, "seat": 3, "flight": self.flight.id},
+            ]
+        }
+        first = self.client.post(ORDER_URL, payload, format="json")
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+
+        second_ = self.client.post(ORDER_URL, payload, format="json")
+        self.assertEqual(second_.status_code, status.HTTP_400_BAD_REQUEST)

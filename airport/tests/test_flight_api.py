@@ -8,6 +8,9 @@ from airport.models import (
     Route,
     AirplaneType,
     Airplane,
+    Flight,
+    Order,
+    Ticket,
 )
 
 
@@ -39,6 +42,35 @@ class AuthenticatedFlightApiTests(APITestCase):
     def test_create_flight_forbidden(self):
         response = self.client.post(FLIGHT_URL, {})
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_tickets_available_calculation(self):
+        source = Airport.objects.create(name="KBP", closest_big_city="Kyiv")
+        destination = Airport.objects.create(
+            name="BCN", closest_big_city="Barcelona"
+        )
+        route = Route.objects.create(
+            source=source, destination=destination, distance=2400
+        )
+        airplane_type = AirplaneType.objects.create(name="Boeing")
+        airplane = Airplane.objects.create(
+            name="Boeing 737",
+            rows=10,
+            seats_in_row=6,
+            airplane_type=airplane_type,
+        )
+        flight = Flight.objects.create(
+            route=route,
+            airplane=airplane,
+            departure_time="2026-12-25T10:00:00Z",
+            arrival_time="2026-12-25T14:00:00Z",
+        )
+        order = Order.objects.create(user=self.user)
+        Ticket.objects.create(row=1, seat=1, flight=flight, order=order)
+        Ticket.objects.create(row=1, seat=2, flight=flight, order=order)
+
+        response = self.client.get(FLIGHT_URL)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data[0]["tickets_available"], 58)
 
 
 class AdminFlightApiTests(APITestCase):
@@ -74,3 +106,30 @@ class AdminFlightApiTests(APITestCase):
         }
         response = self.client.post(FLIGHT_URL, payload)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_partial_update_flight(self):
+        source = Airport.objects.create(name="KBP", closest_big_city="Kyiv")
+        destination = Airport.objects.create(
+            name="BCN", closest_big_city="Barcelona"
+        )
+        route = Route.objects.create(
+            source=source, destination=destination, distance=2400
+        )
+        airplane_type = AirplaneType.objects.create(name="Boeing")
+        airplane = Airplane.objects.create(
+            name="Boeing 737",
+            rows=20,
+            seats_in_row=6,
+            airplane_type=airplane_type,
+        )
+        flight = Flight.objects.create(
+            route=route,
+            airplane=airplane,
+            departure_time="2026-12-25T10:00:00Z",
+            arrival_time="2026-12-25T14:00:00Z",
+        )
+        url = reverse("airport:flight-detail", args=[flight.id])
+        response = self.client.patch(
+            url, {"arrival_time": "2026-12-25T16:00:00Z"}
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
