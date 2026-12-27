@@ -6,7 +6,11 @@ exclude =
     __pycache__,
     .venv,
     venv,
-    */migrations/*
+    */migrations/*,
+    airport_service/settings.py,
+    airport_service/asgi.py,
+    airport_service/wsgi.py,
+    manage.py
 ignore =
     N807,
     W503
